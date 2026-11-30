@@ -1,0 +1,5 @@
+[ci] job: integration runtime 22 runner: build-11
+[ci] env: CI=true TZ=UTC
+ FAIL  tests/test_slow.py > test_slow_integration > times out against the staging mock
+Tests: 1 failed, 14 passed, 15 total
+[ci] exit code 1

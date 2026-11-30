@@ -1,0 +1,6 @@
+.env
+work/
+demo/run/
+__pycache__/
+*.pyc
+STOP
