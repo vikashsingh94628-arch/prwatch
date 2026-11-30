@@ -6,6 +6,8 @@ PRwatch watches an inbox folder for pull requests, issues, CI logs and similar i
 
 Everything in the item is treated as data. Text that talks to the AI, demands approvals, or asks for secrets is flagged and never obeyed.
 
+Demo video (84 s, one unattended run plus the kill switch): [demo/prwatch-demo.mp4](https://github.com/vikashsingh94628-arch/prwatch/blob/main/demo/prwatch-demo.mp4). Re-render with `python3 scripts/render_video.py` (needs Pillow and ffmpeg). It is a real-time render of the terminal log written by `scripts/demo.py`.
+
 ## Run it in under 15 minutes
 
 ```bash
