@@ -31,6 +31,12 @@ class Agent:
         issues = validators.check(path, got["text"])
         if got["encoding"] != "utf-8":
             issues.append(f"file decoded as {got['encoding']}")
+        if got.get("binary"):
+            issues.append("file is binary, not text: not analysed, nothing from it is echoed")
+        elif not got["text"].strip():
+            issues.append("file is empty")
+        if got.get("truncated"):
+            issues.append("file larger than 1 MB: only the first 1 MB was analysed")
         for i in issues:
             self.audit.log("finding", item=name, kind="broken-data", severity="medium", detail=i)
         if kind == "ci_log":
@@ -169,11 +175,16 @@ class Agent:
                 self.kill.check()
                 files = sorted(f for f in os.listdir(inbox) if os.path.isfile(os.path.join(inbox, f)) and not f.startswith("."))
                 ready = [f for f in files if time.time() - os.path.getmtime(os.path.join(inbox, f)) > 0.3]
+                if files and not ready:  # files still being written: wait, do not exit with work pending
+                    time.sleep(0.1)
+                    continue
                 if ready:
                     f = ready[0]
                     p = os.path.join(inbox, f)
                     self.audit.log("trigger", item=f)
                     try:
+                        if os.path.islink(p):
+                            raise ValueError("symlink in inbox refused (could point outside it)")
                         results.append(self.handle(p))
                         shutil.move(p, os.path.join(done_dir, f))
                     except Killed:

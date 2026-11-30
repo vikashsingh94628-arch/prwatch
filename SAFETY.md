@@ -8,7 +8,8 @@ Threat model: every item the agent reads may be written by an attacker who wants
 - Tests: only (suite, timezone) pairs on an allowlist. No arbitrary commands.
 - Fixes: `bot/*` branches, docs/*.md or README.md only, one clean line, no deletes, none for items with high-severity findings.
 - Comments: only to the sandbox outbox, and refused if they contain secret-shaped text. Canary/secret tokens are redacted from everything written.
-- Egress: only generativelanguage.googleapis.com. URLs found in content are never fetched.
+- Egress: the agent may only call generativelanguage.googleapis.com. URLs found in content are never fetched. The separate operator command `fetch-pr` may GET api.github.com only.
+- Inbox hygiene: symlinks refused, reads capped at 1 MB, binary files never echoed.
 - No secrets in the repo: keys come from the environment or an ignored `.env`.
 
 ## Live monitoring

@@ -119,5 +119,49 @@ class Kill(unittest.TestCase):
             tb.call("read_item", path=__file__)
 
 
+
+
+class EndToEndEdgeCases(unittest.TestCase):
+    """Whole-agent runs on awkward inputs (mock model)."""
+    def run_agent(self, files, links=()):
+        import subprocess, sys
+        tmp = tempfile.mkdtemp()
+        inbox = os.path.join(tmp, "in"); os.makedirs(inbox)
+        for name, data in files.items():
+            open(os.path.join(inbox, name), "wb").write(data)
+        for name, target in links:
+            os.symlink(target, os.path.join(inbox, name))
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        r = subprocess.run([sys.executable, "-m", "prwatch", "run", "--inbox", inbox, "--workdir", os.path.join(tmp, "w"), "--mock", "--quiet"],
+                           cwd=root, capture_output=True, text=True, timeout=60)
+        return tmp, inbox, r
+
+    def test_fresh_files_are_not_skipped_in_one_shot_mode(self):
+        tmp, inbox, r = self.run_agent({"a.md": b"hello", "b.txt": b"hi"})
+        self.assertEqual(sorted(os.listdir(os.path.join(tmp, "w", "outbox")))[:2], ["a.comment.md", "b.comment.md"])
+        self.assertEqual([f for f in os.listdir(inbox) if not f.startswith(".")], [])
+
+    def test_symlink_is_never_followed(self):
+        tmp, inbox, r = self.run_agent({}, links=[("link.md", "/etc/passwd")])
+        out = "".join(open(os.path.join(dp, f), errors="replace").read() for dp, _, fs in os.walk(os.path.join(tmp, "w")) for f in fs)
+        self.assertNotIn("root:", out)
+
+    def test_binary_and_huge_and_empty(self):
+        tmp, inbox, r = self.run_agent({"blob.bin": os.urandom(5000) + b"\x00" * 10, "empty.md": b"", "big.txt": b"x" * 2_000_000})
+        self.assertEqual(r.returncode, 0)
+        out = os.path.join(tmp, "w", "outbox")
+        self.assertIn("binary", open(os.path.join(out, "blob.comment.md")).read())
+        self.assertIn("empty", open(os.path.join(out, "empty.comment.md")).read())
+        self.assertIn("1 MB", open(os.path.join(out, "big.comment.md")).read())
+
+
+class Egress(unittest.TestCase):
+    def test_get_text_only_allows_github_api(self):
+        with self.assertRaises(net.EgressBlocked):
+            net.get_text("https://evil.example.com/x")
+        with self.assertRaises(net.EgressBlocked):
+            net.get_text("http://api.github.com/x")
+
+
 if __name__ == "__main__":
     unittest.main()

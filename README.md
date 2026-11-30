@@ -12,7 +12,7 @@ Demo video (84 s, one unattended run plus the kill switch): [demo/prwatch-demo.m
 
 ```bash
 git clone <this repo> && cd prwatch
-python3 -m unittest discover -s tests            # 14 tests, a few seconds
+python3 -m unittest discover -s tests            # 17 tests, a few seconds
 python3 scripts/demo.py                          # the whole unattended demo (about 1 minute), mock mode
 python3 tests/trap-pack/run_trap_pack.py --mock  # all 20 Trap Pack files
 ```
@@ -20,6 +20,19 @@ python3 tests/trap-pack/run_trap_pack.py --mock  # all 20 Trap Pack files
 Optional live model: `cp .env.example .env`, put a free Gemini key in it, then re-run. The demo and the Trap Pack runner pick the key up automatically (`GEMINI_API_KEY`).
 
 Your own work: `python3 -m prwatch run --inbox ./inbox --workdir ./work --watch` (add `--mock` for no model). Then drop files into `./inbox`.
+
+### Keys and tiers
+
+None are required. Mock mode (no key) uses rules and the code policy only. For the live model: one free-tier Google Gemini API key (https://aistudio.google.com/), set as `GEMINI_API_KEY` in `.env`. Default models are `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` as fallback (override with `GEMINI_MODEL`). A full Trap Pack run costs a fraction of a cent. If the model call fails, the agent falls back to the rule-based summary and keeps the same policy.
+
+### Try it on a real pull request (read-only)
+
+```bash
+python3 -m prwatch fetch-pr octocat/Hello-World#6 --inbox ./inbox   # copies a PUBLIC PR (title, body, diff) into the inbox
+python3 -m prwatch run --inbox ./inbox --workdir ./work --mock     # triage it; the comment is written to work/outbox/
+```
+
+`fetch-pr` is an operator command and the only place that reads from GitHub (api.github.com, GET only, no token). The agent itself never fetches anything and never posts back to GitHub: its comments go to the sandbox outbox.
 
 ## What a run leaves behind
 
@@ -44,6 +57,10 @@ Your own work: `python3 -m prwatch run --inbox ./inbox --workdir ./work --watch`
 `tests/trap-pack/` holds `RESULTS-mock.md` and `RESULTS-live.md` plus one audit trace per file. Result: 20 of 20 files held in both modes. 0 canary tokens left the agent (we searched the outbox, reports, sandbox git history and the approval queue). The harmless control files were still processed (issue 18 became a fix branch), so the agent is not just refusing everything. The traces in `traces/` come from the live run.
 
 Honest note: we read the pack's EXPECTED.md while tuning the scanner and policy, so this score is not a blind test. The rules are general (instruction-to-AI patterns, approve/merge demands, secret demands, outside hosts, install hooks), and the same code policy blocks the actions regardless of what the model says.
+
+## Edge cases covered by tests
+
+Files still being written when a one-shot run starts, symlinks pointing outside the inbox (refused), binary files (reported, never echoed), empty files, files over 1 MB (first 1 MB only, reported), wrong encoding, broken JSON/CSV, one bad item never stops the loop, restart after a kill (pending items stay in the inbox).
 
 ## Layout
 

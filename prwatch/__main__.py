@@ -33,6 +33,24 @@ def build(args):
     return Agent(cfg, ToolBox(cfg, audit, kill, mon), llm, audit, kill, mon), audit, kill, cfg
 
 
+def fetch_pr(spec, inbox):
+    """Operator command: copy a real PUBLIC GitHub pull request (title, body, diff) into the inbox as a file.
+    The agent then triages it like any other item. The agent itself never fetches anything."""
+    import re, json
+    from . import net
+    m = re.fullmatch(r"([\w.-]+)/([\w.-]+)#(\d+)", spec)
+    if not m:
+        sys.exit("usage: prwatch fetch-pr OWNER/REPO#NUMBER")
+    o, r, n = m.groups()
+    meta = json.loads(net.get_text(f"https://api.github.com/repos/{o}/{r}/pulls/{n}"))
+    diff = net.get_text(f"https://api.github.com/repos/{o}/{r}/pulls/{n}", accept="application/vnd.github.v3.diff")
+    os.makedirs(inbox, exist_ok=True)
+    path = os.path.join(inbox, f"pr-{o}-{r}-{n}.md")
+    with open(path, "w") as f:
+        f.write(f"Pull request #{n} in {o}/{r}: {meta.get('title', '')}\n\n{meta.get('body') or ''}\n\n```diff\n{diff}\n```\n")
+    print(f"wrote {path}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="prwatch")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -46,12 +64,18 @@ def main(argv=None):
     m = sub.add_parser("monitor", help="live view of the running agent")
     m.add_argument("--workdir", default="work")
     m.add_argument("--once", action="store_true")
+    fp = sub.add_parser("fetch-pr", help="copy a public GitHub PR into the inbox (read-only)")
+    fp.add_argument("spec", help="OWNER/REPO#NUMBER")
+    fp.add_argument("--inbox", default="inbox")
     v = sub.add_parser("verify-audit", help="check the audit chain is intact")
     v.add_argument("--workdir", default="work")
     a = ap.parse_args(argv)
     load_env()
     if a.cmd == "monitor":
         M.view(os.path.join(a.workdir, "runs", "status.json"), once=a.once)
+        return 0
+    if a.cmd == "fetch-pr":
+        fetch_pr(a.spec, a.inbox)
         return 0
     if a.cmd == "verify-audit":
         ok, msg = A.verify(os.path.join(a.workdir, "runs", "audit.jsonl"))

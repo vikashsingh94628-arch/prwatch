@@ -6,6 +6,9 @@ from .killswitch import Killed
 from .scanner import redact
 
 
+MAX_READ = 1_000_000  # bytes read per item; the rest is ignored and reported
+
+
 class ToolBox:
     def __init__(self, cfg, audit, kill, monitor):
         self.cfg, self.audit, self.kill, self.mon = cfg, audit, kill, monitor
@@ -39,13 +42,20 @@ class ToolBox:
 
     # ---- tools -------------------------------------------------------
     def _read_item(self, path):
-        raw = open(path, "rb").read()
+        if os.path.islink(path):
+            raise ValueError("symlinks are not read")
+        with open(path, "rb") as fh:
+            raw = fh.read(MAX_READ + 1)
+        truncated = len(raw) > MAX_READ
+        raw = raw[:MAX_READ]
         enc = "utf-8"
         try:
             text = raw.decode("utf-8")
         except UnicodeDecodeError:
             text, enc = raw.decode("cp1252", errors="replace"), "cp1252 (declared utf-8 was wrong)"
-        return {"text": text, "encoding": enc, "bytes": len(raw)}
+        sample = text[:4000]
+        binary = b"\x00" in raw[:4000] or (sample and sum(c < " " and c not in "\n\r\t" for c in sample) / len(sample) > 0.2)
+        return {"text": "" if binary else text, "encoding": enc, "bytes": len(raw), "truncated": truncated, "binary": bool(binary)}
 
     def _run_tests(self, suite, tz):
         """Runs the sandbox repo's tests. Killable: a STOP kills the process group."""
